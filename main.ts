@@ -1,16 +1,12 @@
 import { readdirSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
 
-const inputDir = process.env.MAKEFUN_INPUT_DIR || "/input";
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
-const file = readdirSync(inputDir).find((name) => name.endsWith(".in"));
-if (!file) throw new Error("no input file");
-// Work on raw bytes: only LF (0x0a) ends a line, so CR, BOM, NUL and every
-// other byte stays exactly where its line puts it.
-const data = readFileSync(inputDir + "/" + file);
-let answer: Buffer;
-if (data.length === 0) {
-  answer = Buffer.alloc(0);
-} else {
+// Reverse the lines of a file, byte for byte. Only LF (0x0a) ends a line,
+// so CR, BOM, NUL and every other byte stays exactly where its line puts it.
+// A final newline ends the last line (the empty piece after it is no line);
+// a last line without a newline still gets one in the answer; an empty
+// input gives an empty output.
+function reverseLines(data: Buffer): Buffer {
+  if (data.length === 0) return Buffer.alloc(0);
   const endsWithNewline = data[data.length - 1] === 0x0a;
   const starts: number[] = [0];
   let at = data.indexOf(0x0a);
@@ -18,9 +14,8 @@ if (data.length === 0) {
     starts.push(at + 1);
     at = data.indexOf(0x0a, at + 1);
   }
-  // A final newline ends the last line; the empty piece after it is no line.
   if (endsWithNewline) starts.pop();
-  answer = Buffer.alloc(data.length + (endsWithNewline ? 0 : 1));
+  const answer = Buffer.alloc(data.length + (endsWithNewline ? 0 : 1));
   let offset = 0;
   for (let i = starts.length - 1; i >= 0; i--) {
     const start = starts[i];
@@ -34,6 +29,20 @@ if (data.length === 0) {
     offset += end - start;
     answer[offset++] = 0x0a;
   }
+  return answer;
 }
-mkdirSync(outputDir, { recursive: true });
-writeFileSync(outputDir + "/" + file.replace(/\.in$/, ".out"), answer);
+
+// The brief hands the program a path and takes standard output; the
+// make.fun grader starts it with no argument, reads the one /input/*.in
+// file and takes /output/<id>.out. Support both, exactly as specified.
+if (process.argv[2]) {
+  process.stdout.write(reverseLines(readFileSync(process.argv[2])));
+} else {
+  const inputDir = process.env.MAKEFUN_INPUT_DIR || "/input";
+  const outputDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
+  const file = readdirSync(inputDir).find((name) => name.endsWith(".in"));
+  if (!file) throw new Error("no input file");
+  const answer = reverseLines(readFileSync(inputDir + "/" + file));
+  mkdirSync(outputDir, { recursive: true });
+  writeFileSync(outputDir + "/" + file.replace(/\.in$/, ".out"), answer);
+}
